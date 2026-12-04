@@ -22,7 +22,7 @@ Android app (com.himaiz.nftmarketplace)
 | Registered apps | Android only: `com.himaiz.nftmarketplace`, app ID `1:235187590207:android:9868847070ef85f419d48a`, with release SHA-1 and SHA-256 registered. No Web or iOS apps. |
 | **Realtime Database** | Default instance `https://nft-marketplace-d54bc-default-rtdb.firebaseio.com` (us-central1). Holds `NFTData`: 7 items, about 123 KB. Artwork is embedded as WebP `data:` URIs at display size (about 1080 px wide, quality 74). Bid avatars are keys (`person02`…) that the app resolves to images bundled in the APK. Built from [`data/nfts.json`](../data/nfts.json) and [`data/images/`](../data/images) by [`scripts/seed-database.mjs`](../scripts/seed-database.mjs). The app keeps a disk cache (RTDB persistence) and only goes online once App Check has a token. |
 | **App Check** | Play Integrity provider, enforced on the Realtime Database (see [Bot protection](#bot-protection-app-check)). |
-| Firebase Hosting | **Disabled.** The default site `nft-marketplace-d54bc.web.app` / `.firebaseapp.com` has a `SITE_DISABLE` release (2026-11-21) and returns 404. Nothing is deployed and no domain is attached. |
+| Firebase Hosting | **Disabled.** The default site `nft-marketplace-d54bc.web.app` / `.firebaseapp.com` has a `SITE_DISABLE` release (2026-11-21) and returns 404. Nothing is deployed and no domain is attached. The old image versions were deleted on 2026-12-05. Retention cutoffs: the site keeps at most **3 versions** (`maxVersions`) and the live channel keeps **3 releases** (`retainedReleaseCount`). |
 | Cloud Storage | **None.** Both legacy `appspot.com` buckets were deleted (Storage needs Blaze). The Storage APIs are still enabled but unused. |
 | Firestore, Cloud Functions, Auth, FCM | Not used. The Firestore and Cloud Functions APIs aren't enabled. |
 | Custom domains | None. There's no `himaiz.com` (or other) hostname for this project. `himaiz` appears only in the Android package name. |
@@ -81,7 +81,7 @@ Names and locations only; never commit values.
 - **Android key (auto created by Firebase)**, the key the app uses:
   - Android restriction: package `com.himaiz.nftmarketplace` with SHA-1 `3F:57:AF:B7:2F:0E:56:2C:CE:DB:F6:25:4D:FA:F7:EA:BB:82:77:D6`.
   - API restriction: Firebase Realtime Database, Firebase Installations, Firebase Management and Firebase App Check APIs only.
-- **Browser key (auto created by Firebase)**: see the finding below. The app doesn't use it.
+- There's no Browser key: the unused one Firebase recreated was deleted on 2026-12-05. If Firebase recreates it again (for example when enabling a Firebase API), delete it too; the app only uses the Android key.
 
 ## Bot protection (App Check)
 
@@ -104,10 +104,18 @@ Names and locations only; never commit values.
 - `NFTData` has `.read: true`. Together with App Check enforcement, that means readable only by the attested app.
 - No path is writable by clients. Data changes are made by an owner with admin (OAuth) access, which bypasses rules and App Check.
 
-## Findings (2026-11-22)
+## Retention and cleanup
 
-- **Browser API key recreated.** A "Browser key (auto created by Firebase)" exists again, created on 2026-11-21 at 17:13 UTC. The earlier one was deleted along with the Web app. Firebase most likely recreated it when the App Check and Play Integrity APIs were enabled.
-  - It has **no application restriction** and a broad API allow-list (Database, Storage, Firestore, Hosting and more).
-  - No app or repo file contains it, and App Check plus the rules still block data access. Even so, it should be **deleted or restricted**.
+Audited 2026-12-05. Nothing in this project grows without a limit:
+- **Realtime Database:** a single fixed `NFTData` node. Clients can't write, and nothing logs to it. Spark has no backups to retain; `data/` in the repo is the source of truth.
+- **On-device cache:** RTDB persistence uses the SDK default cache cap of 10 MB.
+- **Hosting:** disabled. It keeps at most 3 versions and 3 live-channel releases.
+- **Cloud Storage:** no buckets.
+- **GitHub:** no workflows, artifacts, caches, packages, webhooks or secrets. Releases are kept by hand: keep the latest 3. A release is only added when a version ships.
+- **App Check debug tokens:** none are kept. Each is registered for one test and deleted straight after.
+
+## Findings
+
+- ~~Browser API key recreated~~ **Resolved 2026-12-05:** deleted (the app only uses the Android key).
 - ~~No data export in the repo~~ **Resolved in v2.2.0:** `data/nfts.json`, `data/images/` and `scripts/seed-database.mjs` rebuild `NFTData`.
 - **Unused APIs enabled:** Firebase Hosting and the Cloud Storage APIs are enabled with nothing deployed. That's harmless, but they could be disabled.
